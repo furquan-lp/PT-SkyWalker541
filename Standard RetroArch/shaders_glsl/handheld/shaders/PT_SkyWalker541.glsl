@@ -185,10 +185,10 @@
 // Bezel Shadow
 #pragma parameter PT_BEZEL_EDGE_SHADOW "== Bezel edge shadow == (0=Off)" 0.40 0.0 1.0 0.01
 
-// TrimUI Brick color compensation
 #pragma parameter PT_BLUE_GAIN "Display Blue Gain" 0.75 0.0 1.0 0.01
 #pragma parameter PT_BLACK_LEVEL "LCD Black Level" 0.0 0.0 0.25 0.01
 #pragma parameter PT_WHITE_LEVEL "LCD White Level" 1.0 0.5 1.0 0.01
+#pragma parameter PT_GRID_ON_BLACK "Force Dots on Black" 0.0 0.0 1.0 1.0
 
 // -- VERTEX SHADER ------------------------------------------------------------
 #if defined(VERTEX)
@@ -333,6 +333,7 @@ uniform COMPAT_PRECISION float PT_BEZEL_EDGE_SHADOW;
 uniform COMPAT_PRECISION float PT_BLUE_GAIN;
 uniform COMPAT_PRECISION float PT_BLACK_LEVEL;
 uniform COMPAT_PRECISION float PT_WHITE_LEVEL;
+uniform COMPAT_PRECISION float PT_GRID_ON_BLACK;
 #else
 // Fallback defaults - generated from, and identical to, the #pragma parameter defaults above.
 #define PT_GAME_SYSTEM                   2.0
@@ -365,6 +366,7 @@ uniform COMPAT_PRECISION float PT_WHITE_LEVEL;
 #define PT_BLUE_GAIN 0.75
 #define PT_BLACK_LEVEL 0.0
 #define PT_WHITE_LEVEL 1.0
+#define PT_GRID_ON_BLACK 0
 #endif
 
 // -- CONSTANTS ----------------------------------------------------------------
@@ -456,7 +458,10 @@ vec3 applyLCDDot(vec3 color, vec2 coord, float rawLuma, vec3 gapColor)
     // Gate: uses raw input frame brightness so color correction cannot
     // cause unlit pixels to appear lit. Dot structure fades in smoothly
     // as raw pixel brightness rises above black.
-    float lumaFade = 1.0;
+    if (rawLuma < 0.01 && PT_GRID_ON_BLACK < 0.5)
+        return color;
+
+    float lumaFade = PT_GRID_ON_BLACK > 0.5 ? 1.0 : blackLevelFade(rawLuma);
     float luma     = getBrightness(color);
 
     vec2  cellUV = fract(coord * TextureSize);
@@ -645,7 +650,9 @@ void main()
         // them. Build the backing only when the gaps actually use it (Gap color
         // = Backing), and not for pure black pixels that LCD Dot skips anyway.
         vec3 gapBacking = vec3(0.0);
-        if (PT_PIXEL_EFFECT > 0.5 && PT_GAP_COLOR < 0.5) {
+        if (PT_PIXEL_EFFECT > 0.5 && PT_GAP_COLOR < 0.5 &&
+            !(PT_PIXEL_EFFECT > 1.5 && rawBrightness < 0.01 &&
+              PT_GRID_ON_BLACK < 0.5)) {
             gapBacking = computeBacking(threshold);
         }
         vec3 result = applyPixelEffect(pixel, TEX0.xy, rawBrightness, gapBacking);
